@@ -1,4 +1,4 @@
-// DOCKING OPERATIONS MANAGER (DOM) - Etapa 5: IDS CONTROL
+// DOCKING OPERATIONS MANAGER (DOM) - Etapa 5: IDS CONTROL y desacople
 #define _CRT_SECURE_NO_WARNINGS
 #define STRICT
 #define ORBITER_MODULE
@@ -12,7 +12,8 @@ static int g_MFDmode = -1;
 // Colores (formato COLORREF: 0x00BBGGRR)
 static const DWORD COL_HEADER = 0x00FFFF; // amarillo: cabeceras y separador
 static const DWORD COL_TEXT   = 0xFFFFFF; // blanco: nombre de vehiculo y datos
-static const DWORD COL_ACTIVE = 0x00FF00; // verde: DOCKED y free
+static const DWORD COL_ACTIVE = 0x00FF00; // verde: free y frecuencia
+static const DWORD COL_DOCKED = 0x0080FF; // naranja: DOCKED
 static const DWORD COL_ERROR  = 0x0000FF; // rojo: avisos
 
 // Separacion de columnas: ancho aproximado de un caracter en pixeles.
@@ -193,6 +194,24 @@ void DomMFD::ApplyIDS ()
 	screen = SCR_LIST;
 }
 
+// EJT: desacopla el puerto seleccionado usando su indice de la API
+void DomMFD::EjectSelected ()
+{
+	if (selected < 0 || selected >= nPorts) return;
+	DomPortInfo &p = ports[selected];
+	UINT idx = p.index;
+
+	if (!p.docked) {
+		snprintf (infoMsg, sizeof (infoMsg), "PORT %u: LIBRE", idx);
+		return;
+	}
+
+	if (pV && pV->Undock (idx))
+		snprintf (infoMsg, sizeof (infoMsg), "PORT %u: VESSEL UNDOCKED", idx);
+	else
+		snprintf (infoMsg, sizeof (infoMsg), "PORT %u: NO SE PUDO DESACOPLAR", idx);
+}
+
 bool DomMFD::Update (oapi::Sketchpad *skp)
 {
 	Title (skp, "DOCKING OPERATIONS MANAGER");
@@ -263,12 +282,12 @@ void DomMFD::UpdateList (oapi::Sketchpad *skp)
 		skp->SetTextColor (COL_HEADER);
 		if (i == selected) skp->Text (2, y, ">", 1);
 
-		// Puerto (indice de la API)
+		// Numero consecutivo a partir de 1 (solo visual)
 		skp->SetTextColor (COL_TEXT);
-		snprintf (buf, sizeof (buf), "%u", p.index);
+		snprintf (buf, sizeof (buf), "%d", i + 1);
 		skp->Text (X_PORT, y, buf, (int)strlen (buf));
 
-				// Estado: DOCKED en naranja, free en verde
+		// Estado: DOCKED en naranja, free en verde
 		if (p.docked) {
 			skp->SetTextColor (COL_DOCKED);
 			skp->Text (X_STATUS, y, "DOCKED", 6);
@@ -277,7 +296,7 @@ void DomMFD::UpdateList (oapi::Sketchpad *skp)
 			skp->Text (X_STATUS, y, "free", 4);
 		}
 
-		// Vehiculo y puerto remoto
+		// Vehiculo y puerto remoto (indice de la API)
 		skp->SetTextColor (COL_TEXT);
 		if (p.docked) {
 			if (p.remoteIndex >= 0)
@@ -293,6 +312,7 @@ void DomMFD::UpdateList (oapi::Sketchpad *skp)
 		if (p.idsOn) snprintf (buf, sizeof (buf), "%.2f", p.freq);
 		else         snprintf (buf, sizeof (buf), "....");
 		skp->SetTextAlign (oapi::Sketchpad::RIGHT, oapi::Sketchpad::TOP);
+		skp->SetTextColor (p.idsOn ? COL_ACTIVE : COL_TEXT);
 		skp->Text ((int)W - X_MARGIN, y, buf, (int)strlen (buf));
 		skp->SetTextAlign (oapi::Sketchpad::LEFT, oapi::Sketchpad::TOP);
 	}
@@ -319,6 +339,7 @@ void DomMFD::UpdateIDS (oapi::Sketchpad *skp)
 	char buf[160];
 	skp->SetTextAlign (oapi::Sketchpad::LEFT, oapi::Sketchpad::TOP);
 
+	// Cabecera: indice de la API del puerto que se edita
 	skp->SetTextColor (COL_HEADER);
 	snprintf (buf, sizeof (buf), "IDS CONTROL - PORT %u", editDock);
 	skp->Text (X_PORT, 26, buf, (int)strlen (buf));
@@ -340,40 +361,45 @@ void DomMFD::UpdateIDS (oapi::Sketchpad *skp)
 	}
 }
 
-// Etiquetas de los botones: maximo 3 caracteres
+// Etiquetas de los botones: maximo 3 caracteres.
+// Cada posicion de la tabla corresponde al mismo indice de boton en ConsumeButton.
 char *DomMFD::ButtonLabel (int bt)
 {
-	static char l0[] = "UP";
-	static char l1[] = "DN";
-	static char l2[] = "NXT";
-	static char l3[] = "PRV";
-	static char l4[] = "IDS";
-	static char *listLabel[5] = { l0, l1, l2, l3, l4 };
+	// Pagina principal
+	static char l0[] = "UP";   // 0: fila anterior
+	static char l1[] = "DN";   // 1: fila siguiente
+	static char l2[] = "NXT";  // 2: pagina siguiente
+	static char l3[] = "PRV";  // 3: pagina anterior
+	static char l4[] = "IDS";  // 4: abrir IDS CONTROL
+	static char l5[] = "EJT";  // 5: desacoplar
+	static char *listLabel[6] = { l0, l1, l2, l3, l4, l5 };
 
-	static char i0[] = "<";
-	static char i1[] = ">";
-	static char i2[] = "<<";
-	static char i3[] = ">>";
-	static char i4[] = "SC-";
-	static char i5[] = "SC+";
-	static char i6[] = "RTN";
-	static char i7[] = "ESC";
+	// IDS CONTROL
+	static char i0[] = "<";    // 0: frecuencia -1 MHz
+	static char i1[] = ">";    // 1: frecuencia +1 MHz
+	static char i2[] = "<<";   // 2: decimal -0.05 MHz
+	static char i3[] = ">>";   // 3: decimal +0.05 MHz
+	static char i4[] = "SC-";  // 4: buscar libre hacia abajo
+	static char i5[] = "SC+";  // 5: buscar libre hacia arriba
+	static char i6[] = "RTN";  // 6: aplicar
+	static char i7[] = "ESC";  // 7: descartar
 	static char *idsLabel[8] = { i0, i1, i2, i3, i4, i5, i6, i7 };
 
 	if (screen == SCR_IDS)
 		return (bt >= 0 && bt < 8) ? idsLabel[bt] : NULL;
-	return (bt >= 0 && bt < 5) ? listLabel[bt] : NULL;
+	return (bt >= 0 && bt < 6) ? listLabel[bt] : NULL;
 }
 
 // Descripciones de los botones, mostradas por Orbiter
 int DomMFD::ButtonMenu (const MFDBUTTONMENU **menu) const
 {
-	static const MFDBUTTONMENU mnuList[5] = {
+	static const MFDBUTTONMENU mnuList[6] = {
 		{ "Fila anterior",    0, 0 },
 		{ "Fila siguiente",   0, 0 },
 		{ "Pagina siguiente", 0, 0 },
 		{ "Pagina anterior",  0, 0 },
-		{ "Control IDS",      0, 0 }
+		{ "Control IDS",      0, 0 },
+		{ "Desacoplar",       0, 0 }
 	};
 	static const MFDBUTTONMENU mnuIDS[8] = {
 		{ "Frecuencia -1 MHz",    0, 0 },
@@ -391,7 +417,7 @@ int DomMFD::ButtonMenu (const MFDBUTTONMENU **menu) const
 		return 8;
 	}
 	if (menu) *menu = mnuList;
-	return 5;
+	return 6;
 }
 
 bool DomMFD::ConsumeButton (int bt, int event)
@@ -451,6 +477,9 @@ bool DomMFD::ConsumeButton (int bt, int event)
 	}
 	case 4: // IDS
 		EnterIDS ();
+		return true;
+	case 5: // EJT
+		EjectSelected ();
 		return true;
 	}
 	return false;
