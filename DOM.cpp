@@ -171,4 +171,83 @@ bool DomMFD::Update (oapi::Sketchpad *skp)
 		}
 		skp->Text (X_VESSEL, y, buf, (int)strlen (buf));
 
-		// Frecuencia IDS, alineada a
+		// Frecuencia IDS, alineada a la derecha para que no se corte
+		if (p.hasIDS) snprintf (buf, sizeof (buf), "%.2f", p.freq);
+		else          snprintf (buf, sizeof (buf), "...");
+		skp->SetTextAlign (oapi::Sketchpad::RIGHT, oapi::Sketchpad::TOP);
+		skp->Text ((int)W - 8, y, buf, (int)strlen (buf));
+	}
+
+	skp->SetTextAlign (oapi::Sketchpad::LEFT, oapi::Sketchpad::TOP);
+
+	if (nPorts == 0) {
+		skp->SetTextColor (COL_TEXT);
+		const char *sin = "SIN PUERTOS";
+		skp->Text (X_PORT, firstRowY, sin, (int)strlen (sin));
+	}
+
+	// Pie: pagina actual y total
+	int pages = (nPorts > 0) ? (nPorts + rowsPerPage - 1) / rowsPerPage : 1;
+	snprintf (buf, sizeof (buf), "PAG %d/%d", page + 1, pages);
+	skp->SetTextColor (COL_HEADER);
+	skp->Text (X_PORT, (int)H - 14, buf, (int)strlen (buf));
+
+	return true;
+}
+
+// Etiquetas de los botones: maximo 3 caracteres
+char *DomMFD::ButtonLabel (int bt)
+{
+	static char l0[] = "UP";
+	static char l1[] = "DN";
+	static char l2[] = "NXT";
+	static char l3[] = "PRV";
+	static char *label[4] = { l0, l1, l2, l3 };
+	return (bt >= 0 && bt < 4) ? label[bt] : NULL;
+}
+
+// Descripciones de los botones, mostradas por Orbiter
+int DomMFD::ButtonMenu (const MFDBUTTONMENU **menu) const
+{
+	static const MFDBUTTONMENU mnu[4] = {
+		{ "Fila anterior",    0, 0 },
+		{ "Fila siguiente",   0, 0 },
+		{ "Pagina siguiente", 0, 0 },
+		{ "Pagina anterior",  0, 0 }
+	};
+	if (menu) *menu = mnu;
+	return 4;
+}
+
+bool DomMFD::ConsumeButton (int bt, int event)
+{
+	if (!(event & PANEL_MOUSE_LBDOWN)) return false;
+
+	switch (bt) {
+	case 0: // UP: fila anterior
+		if (selected > 0) selected--;
+		return true;
+	case 1: // DN: fila siguiente
+		if (selected < nPorts - 1) selected++;
+		return true;
+	case 2: { // NXT: primera fila de la pagina siguiente
+		int next = (page + 1) * rowsPerPage;
+		if (next < nPorts) selected = next;
+		return true;
+	}
+	case 3: { // PRV: primera fila de la pagina anterior
+		if (page > 0) selected = (page - 1) * rowsPerPage;
+		return true;
+	}
+	}
+	return false;
+}
+
+OAPI_MSGTYPE DomMFD::DomMsgProc (UINT msg, UINT mfd, WPARAM wparam, LPARAM lparam)
+{
+	switch (msg) {
+	case OAPI_MSG_MFD_OPENED:
+		return (OAPI_MSGTYPE)(new DomMFD (LOWORD (wparam), HIWORD (wparam), (VESSEL *)lparam));
+	}
+	return 0;
+}
