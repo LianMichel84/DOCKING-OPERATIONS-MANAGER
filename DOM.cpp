@@ -1,4 +1,4 @@
-// DOCKING OPERATIONS MANAGER (DOM) - Etapa 2: MFD minimo de prueba
+// DOCKING OPERATIONS MANAGER (DOM) - Etapa 2: MFD minimo de prueba (diagnostico)
 #include "DOM.h"
 #include <cstdio>
 #include <cstring>
@@ -23,12 +23,16 @@ bool DomMFD::Update (oapi::Sketchpad *skp)
 	return true;
 }
 
-// Mensaje de registro del modo MFD (patron de los samples del SDK)
 static OAPI_MSGTYPE DomMsgProc (UINT msg, UINT mfd, WPARAM wparam, LPARAM lparam)
 {
 	switch (msg) {
-	case OAPI_MSG_MFD_OPENED:
+	case OAPI_MSG_MFD_OPENED: {
+		char buf[128];
+		snprintf (buf, sizeof (buf), "DOM: OAPI_MSG_MFD_OPENED recibido (%u x %u)",
+			(unsigned)LOWORD (wparam), (unsigned)HIWORD (wparam));
+		oapiWriteLog (buf);
 		return (OAPI_MSGTYPE)(new DomMFD (LOWORD (wparam), HIWORD (wparam), (VESSEL *)lparam));
+	}
 	}
 	return 0;
 }
@@ -38,10 +42,14 @@ DLLCLBK void InitModule (HINSTANCE hDLL)
 	static char name[] = "DOM";
 	MFDMODESPECEX spec;
 	spec.name = name;
-	spec.key = OAPI_KEY_D;          // tecla de seleccion del modo; revisar que no choque
+	spec.key = OAPI_KEY_D;
 	spec.context = NULL;
 	spec.msgproc = DomMsgProc;
 	g_MFDmode = oapiRegisterMFDMode (spec);
+
+	char buf[128];
+	snprintf (buf, sizeof (buf), "DOM: oapiRegisterMFDMode devolvio %d", g_MFDmode);
+	oapiWriteLog (buf);
 }
 
 DLLCLBK void ExitModule (HINSTANCE hDLL)
