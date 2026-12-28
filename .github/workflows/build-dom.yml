@@ -1,4 +1,3 @@
-# .github/workflows/build.yml
 name: Build DOM
 
 on:
@@ -12,19 +11,11 @@ jobs:
       - name: Clonar repositorio
         uses: actions/checkout@v4
 
-      - name: Descargar SDK de Orbiter
-        shell: pwsh
-        env:
-          SDK_URL: ${{ secrets.SDK_URL }}
-        run: |
-          Invoke-WebRequest -Uri $env:SDK_URL -OutFile sdk.zip
-          Expand-Archive sdk.zip -DestinationPath sdk
-
       - name: Configurar con CMake
         shell: pwsh
         run: |
           cmake -S . -B build -A x64 `
-            -DORBITER_SDK="$env:GITHUB_WORKSPACE/sdk/Orbitersdk" `
+            -DORBITER_SDK="$env:GITHUB_WORKSPACE/sdk" `
             -DORBITER_DIR="$env:GITHUB_WORKSPACE/orbiter"
 
       - name: Compilar
