@@ -9,6 +9,17 @@
 
 static int g_MFDmode = -1;
 
+// Colores (formato COLORREF: 0x00BBGGRR)
+static const DWORD COL_HEADER = 0x00FFFF; // amarillo: cabeceras de columna
+static const DWORD COL_TEXT   = 0xFFFFFF; // blanco: datos
+static const DWORD COL_FREE   = 0x00FF00; // verde: puerto libre
+static const DWORD COL_DOCKED = 0x0080FF; // naranja: puerto acoplado
+
+// Posiciones de columna (pixeles)
+static const int X_PORT   = 8;
+static const int X_STATUS = 48;
+static const int X_VESSEL = 118;
+
 // ==============================================================
 // API interface
 
@@ -87,20 +98,23 @@ void DomMFD::RefreshPorts ()
 
 bool DomMFD::Update (oapi::Sketchpad *skp)
 {
+	// Titulo: color por defecto de Orbiter
 	Title (skp, "DOCKING OPERATIONS MANAGER");
 
 	char buf[160];
 	const char *vname = (pV ? pV->GetName () : NULL);
 	snprintf (buf, sizeof (buf), "%s", vname ? vname : "(ninguno)");
-	skp->Text (10, 26, buf, (int)strlen (buf));
+	skp->SetTextAlign (oapi::Sketchpad::LEFT, oapi::Sketchpad::TOP);
+	skp->SetTextColor (COL_TEXT);
+	skp->Text (X_PORT, 24, buf, (int)strlen (buf));
 
 	RefreshPorts ();
 
 	const int headerY = 44;
-	const int firstRowY = 60;
-	const int rowH = 14;
+	const int firstRowY = 64;
+	const int rowH = 18;
 
-	rowsPerPage = (int)(H - firstRowY - 20) / rowH;
+	rowsPerPage = (int)(H - firstRowY - 22) / rowH;
 	if (rowsPerPage < 1) rowsPerPage = 1;
 
 	if (selected >= nPorts) selected = nPorts - 1;
@@ -108,10 +122,13 @@ bool DomMFD::Update (oapi::Sketchpad *skp)
 	page = selected / rowsPerPage;
 
 	// Cabecera de columnas
-	skp->Text (14, headerY, "PORT", 4);
-	skp->Text (50, headerY, "STATUS", 6);
-	skp->Text (120, headerY, "VESSEL / PORT", 13);
-	skp->Text ((int)W - 40, headerY, "IDS", 3);
+	skp->SetTextColor (COL_HEADER);
+	skp->SetTextAlign (oapi::Sketchpad::LEFT, oapi::Sketchpad::TOP);
+	skp->Text (X_PORT,   headerY, "PORT", 4);
+	skp->Text (X_STATUS, headerY, "STATUS", 6);
+	skp->Text (X_VESSEL, headerY, "VESSEL / PORT", 13);
+	skp->SetTextAlign (oapi::Sketchpad::RIGHT, oapi::Sketchpad::TOP);
+	skp->Text ((int)W - 8, headerY, "IDS", 3);
 
 	// Filas de la pagina actual
 	int first = page * rowsPerPage;
@@ -122,95 +139,36 @@ bool DomMFD::Update (oapi::Sketchpad *skp)
 		const DomPortInfo &p = ports[i];
 		int y = firstRowY + (i - first) * rowH;
 
+		skp->SetTextAlign (oapi::Sketchpad::LEFT, oapi::Sketchpad::TOP);
+
+		// Indicador de fila seleccionada
+		skp->SetTextColor (COL_HEADER);
 		if (i == selected) skp->Text (2, y, ">", 1);
 
+		// Indice del puerto
+		skp->SetTextColor (COL_TEXT);
 		snprintf (buf, sizeof (buf), "%u", p.index);
-		skp->Text (14, y, buf, (int)strlen (buf));
+		skp->Text (X_PORT, y, buf, (int)strlen (buf));
 
-		const char *st = p.docked ? "DOCKED" : "FREE";
-		skp->Text (50, y, st, (int)strlen (st));
+		// Estado: "free" en verde, "DOCKED" en naranja
+		if (p.docked) {
+			skp->SetTextColor (COL_DOCKED);
+			skp->Text (X_STATUS, y, "DOCKED", 6);
+		} else {
+			skp->SetTextColor (COL_FREE);
+			skp->Text (X_STATUS, y, "free", 4);
+		}
 
+		// Vehiculo y puerto remoto (nombre acortado a 8 caracteres)
+		skp->SetTextColor (COL_TEXT);
 		if (p.docked) {
 			if (p.remoteIndex >= 0)
-				snprintf (buf, sizeof (buf), "%s / %d", p.remoteName, p.remoteIndex);
+				snprintf (buf, sizeof (buf), "%.8s / %d", p.remoteName, p.remoteIndex);
 			else
-				snprintf (buf, sizeof (buf), "%s / ?", p.remoteName);
+				snprintf (buf, sizeof (buf), "%.8s / ?", p.remoteName);
 		} else {
 			snprintf (buf, sizeof (buf), "--");
 		}
-		skp->Text (120, y, buf, (int)strlen (buf));
+		skp->Text (X_VESSEL, y, buf, (int)strlen (buf));
 
-		if (p.hasIDS) snprintf (buf, sizeof (buf), "%.2f", p.freq);
-		else          snprintf (buf, sizeof (buf), "...");
-		skp->Text ((int)W - 40, y, buf, (int)strlen (buf));
-	}
-
-	if (nPorts == 0) {
-		const char *sin = "SIN PUERTOS";
-		skp->Text (14, firstRowY, sin, (int)strlen (sin));
-	}
-
-	// Pie: pagina actual y total
-	int pages = (nPorts > 0) ? (nPorts + rowsPerPage - 1) / rowsPerPage : 1;
-	snprintf (buf, sizeof (buf), "PAG %d/%d", page + 1, pages);
-	skp->Text (10, (int)H - 14, buf, (int)strlen (buf));
-
-	return true;
-}
-
-// Etiquetas de los botones: maximo 3 caracteres
-char *DomMFD::ButtonLabel (int bt)
-{
-	static char l0[] = "UP";
-	static char l1[] = "DN";
-	static char l2[] = "NXT";
-	static char l3[] = "PRV";
-	static char *label[4] = { l0, l1, l2, l3 };
-	return (bt >= 0 && bt < 4) ? label[bt] : NULL;
-}
-
-// Descripciones de los botones, mostradas por Orbiter
-int DomMFD::ButtonMenu (const MFDBUTTONMENU **menu) const
-{
-	static const MFDBUTTONMENU mnu[4] = {
-		{ "Fila anterior",    0, 0 },
-		{ "Fila siguiente",   0, 0 },
-		{ "Pagina siguiente", 0, 0 },
-		{ "Pagina anterior",  0, 0 }
-	};
-	if (menu) *menu = mnu;
-	return 4;
-}
-
-bool DomMFD::ConsumeButton (int bt, int event)
-{
-	if (!(event & PANEL_MOUSE_LBDOWN)) return false;
-
-	switch (bt) {
-	case 0: // UP: fila anterior
-		if (selected > 0) selected--;
-		return true;
-	case 1: // DN: fila siguiente
-		if (selected < nPorts - 1) selected++;
-		return true;
-	case 2: { // NXT: primera fila de la pagina siguiente
-		int next = (page + 1) * rowsPerPage;
-		if (next < nPorts) selected = next;
-		return true;
-	}
-	case 3: { // PRV: primera fila de la pagina anterior
-		if (page > 0) selected = (page - 1) * rowsPerPage;
-		return true;
-	}
-	}
-	return false;
-}
-
-OAPI_MSGTYPE DomMFD::DomMsgProc (UINT msg, UINT mfd, WPARAM wparam, LPARAM lparam)
-{
-	switch (msg) {
-	case OAPI_MSG_MFD_OPENED:
-		return (OAPI_MSGTYPE)(new DomMFD (LOWORD (wparam), HIWORD (wparam), (VESSEL *)lparam));
-	}
-	return 0;
-}
+		// Frecuencia IDS, alineada a
