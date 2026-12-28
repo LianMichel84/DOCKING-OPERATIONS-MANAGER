@@ -268,10 +268,14 @@ void DomMFD::UpdateList (oapi::Sketchpad *skp)
 		snprintf (buf, sizeof (buf), "%u", p.index);
 		skp->Text (X_PORT, y, buf, (int)strlen (buf));
 
-		// Estado
-		skp->SetTextColor (COL_ACTIVE);
-		if (p.docked) skp->Text (X_STATUS, y, "DOCKED", 6);
-		else          skp->Text (X_STATUS, y, "free", 4);
+				// Estado: DOCKED en naranja, free en verde
+		if (p.docked) {
+			skp->SetTextColor (COL_DOCKED);
+			skp->Text (X_STATUS, y, "DOCKED", 6);
+		} else {
+			skp->SetTextColor (COL_ACTIVE);
+			skp->Text (X_STATUS, y, "free", 4);
+		}
 
 		// Vehiculo y puerto remoto
 		skp->SetTextColor (COL_TEXT);
