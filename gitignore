@@ -1,0 +1,22 @@
+# Compilacion
+build/
+out/
+*.obj
+*.pdb
+*.exp
+*.ilk
+*.idb
+*.iobj
+*.ipdb
+
+# Binarios generados (no versionar)
+*.dll
+*.lib
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+
+# SDK de Orbiter: no versionar, se referencia por ruta
+Orbitersdk/
