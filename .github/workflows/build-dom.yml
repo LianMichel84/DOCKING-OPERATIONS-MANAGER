@@ -14,7 +14,7 @@ jobs:
       - name: Configurar con CMake
         shell: pwsh
         run: |
-           cmake -S . -B build -A Win32 `
+          cmake -S . -B build -A Win32 `
             -DORBITER_SDK="$env:GITHUB_WORKSPACE/sdk" `
             -DORBITER_DIR="$env:GITHUB_WORKSPACE/orbiter"
 
@@ -26,4 +26,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: DOM
-          path: orbiter/Modules/DOM.dll
+          path: orbiter/**/DOM.dll
+          if-no-files-found: error
