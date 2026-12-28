@@ -7,6 +7,8 @@
 #include "DOM.h"
 #include <cstdio>
 #include <cstring>
+// Version del modulo: Orbiter la usa para reconocer el plugin
+DLLCLBK char *ModuleDate () { return (char*)__DATE__; }
 
 static int g_MFDmode = -1;
 
