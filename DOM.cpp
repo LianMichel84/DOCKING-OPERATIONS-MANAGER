@@ -17,8 +17,8 @@ static const DWORD COL_DOCKED = 0x0080FF; // naranja: puerto acoplado
 
 // Posiciones de columna (pixeles)
 static const int X_PORT   = 8;
-static const int X_STATUS = 48;
-static const int X_VESSEL = 118;
+static const int X_STATUS = 80;
+static const int X_VESSEL = 160;
 
 // ==============================================================
 // API interface
