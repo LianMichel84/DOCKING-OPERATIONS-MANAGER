@@ -1,4 +1,4 @@
-// DOCKING OPERATIONS MANAGER (DOM) - Etapa 2: MFD minimo de prueba
+// DOCKING OPERATIONS MANAGER (DOM) - Etapa 3: listado de puertos
 #define _CRT_SECURE_NO_WARNINGS
 #define STRICT
 #define ORBITER_MODULE
@@ -9,23 +9,11 @@
 
 static int g_MFDmode = -1;
 
-// Diagnostico: escribe en un archivo con ruta absoluta
-static void DomLog (const char *texto)
-{
-	FILE *f = fopen ("D:\\Programas\\Orbiter-2024\\DOM_debug.txt", "a");
-	if (f) {
-		fprintf (f, "%s\n", texto);
-		fclose (f);
-	}
-}
-
 // ==============================================================
 // API interface
 
 DLLCLBK void InitModule (HINSTANCE hDLL)
 {
-	DomLog ("DOM: InitModule ejecutado");
-
 	static char name[] = "DOM";
 	MFDMODESPECEX spec;
 	spec.name = name;
@@ -33,55 +21,141 @@ DLLCLBK void InitModule (HINSTANCE hDLL)
 	spec.context = NULL;
 	spec.msgproc = DomMFD::DomMsgProc;
 	g_MFDmode = oapiRegisterMFDMode (spec);
-
-	char buf[128];
-	snprintf (buf, sizeof (buf), "DOM: oapiRegisterMFDMode devolvio %d", g_MFDmode);
-	DomLog (buf);
 }
 
 DLLCLBK void ExitModule (HINSTANCE hDLL)
 {
-	DomLog ("DOM: ExitModule ejecutado");
 	if (g_MFDmode >= 0) oapiUnregisterMFDMode (g_MFDmode);
 }
 
 // ==============================================================
 // MFD class implementation
 
-DomMFD::DomMFD (DWORD w, DWORD h, VESSEL *vessel) : MFD2 (w, h, vessel)
+DomMFD::DomMFD (DWORD w, DWORD h, VESSEL *vessel)
+	: MFD2 (w, h, vessel), nPorts (0), selected (0), page (0), rowsPerPage (10)
 {
-	DomLog ("DOM: constructor de DomMFD ejecutado");
+}
+
+DomMFD::~DomMFD ()
+{
+}
+
+// Lee los puertos del vehiculo activo y su estado actual
+void DomMFD::RefreshPorts ()
+{
+	nPorts = 0;
+	if (!pV) return;
+
+	UINT n = pV->DockCount ();
+	for (UINT i = 0; i < n && nPorts < MAX_PORTS; i++) {
+		DOCKHANDLE h = pV->GetDockHandle (i);
+		if (!h) continue;
+
+		DomPortInfo &p = ports[nPorts];
+		p.index = i;
+		p.docked = false;
+		p.hRemote = NULL;
+		p.remoteIndex = -1;
+		p.remoteName[0] = '\0';
+
+		OBJHANDLE hr = pV->GetDockStatus (h);
+		if (hr) {
+			p.docked = true;
+			p.hRemote = hr;
+			VESSEL *rv = oapiGetVesselInterface (hr);
+			if (rv) {
+				snprintf (p.remoteName, sizeof (p.remoteName), "%s", rv->GetName ());
+				// Buscar en el vehiculo remoto el puerto que apunta a este vehiculo
+				UINT m = rv->DockCount ();
+				for (UINT j = 0; j < m; j++) {
+					DOCKHANDLE rh = rv->GetDockHandle (j);
+					if (rh && rv->GetDockStatus (rh) == pV->GetHandle ()) {
+						p.remoteIndex = (int)j;
+						break;
+					}
+				}
+			}
+		}
+
+		NAVHANDLE nh = pV->GetIDS (h);
+		p.hasIDS = (nh != NULL);
+		p.freq = p.hasIDS ? oapiGetNavFreq (nh) : 0.0f;
+
+		nPorts++;
+	}
 }
 
 bool DomMFD::Update (oapi::Sketchpad *skp)
 {
 	Title (skp, "DOCKING OPERATIONS MANAGER");
 
-	char line[256];
-	const char *vname = (pV ? pV->GetName () : nullptr);
-	snprintf (line, sizeof (line), "VESSEL: %s", vname ? vname : "(ninguno)");
-	skp->Text (10, 40, line, (int)strlen (line));
-
-	const char *estado = "ETAPA 2: carga del MFD";
-	skp->Text (10, 60, estado, (int)strlen (estado));
-	return true;
-}
-
-OAPI_MSGTYPE DomMFD::DomMsgProc (UINT msg, UINT mfd, WPARAM wparam, LPARAM lparam)
-{
 	char buf[160];
-	snprintf (buf, sizeof (buf), "DOM: DomMsgProc recibio msg=%u", (unsigned)msg);
-	DomLog (buf);
+	const char *vname = (pV ? pV->GetName () : NULL);
+	snprintf (buf, sizeof (buf), "%s", vname ? vname : "(ninguno)");
+	skp->Text (10, 26, buf, (int)strlen (buf));
 
-	switch (msg) {
-	case OAPI_MSG_MFD_OPENED:
-		return (OAPI_MSGTYPE)(new DomMFD (LOWORD (wparam), HIWORD (wparam), (VESSEL *)lparam));
+	RefreshPorts ();
+
+	const int headerY = 44;
+	const int firstRowY = 60;
+	const int rowH = 14;
+
+	rowsPerPage = (int)(H - firstRowY - 20) / rowH;
+	if (rowsPerPage < 1) rowsPerPage = 1;
+
+	if (selected >= nPorts) selected = nPorts - 1;
+	if (selected < 0) selected = 0;
+	page = selected / rowsPerPage;
+
+	// Cabecera de columnas
+	skp->Text (14, headerY, "PORT", 4);
+	skp->Text (50, headerY, "STATUS", 6);
+	skp->Text (120, headerY, "VESSEL / PORT", 13);
+	skp->Text ((int)W - 40, headerY, "IDS", 3);
+
+	// Filas de la pagina actual
+	int first = page * rowsPerPage;
+	int last = first + rowsPerPage;
+	if (last > nPorts) last = nPorts;
+
+	for (int i = first; i < last; i++) {
+		const DomPortInfo &p = ports[i];
+		int y = firstRowY + (i - first) * rowH;
+
+		if (i == selected) skp->Text (2, y, ">", 1);
+
+		snprintf (buf, sizeof (buf), "%u", p.index);
+		skp->Text (14, y, buf, (int)strlen (buf));
+
+		const char *st = p.docked ? "DOCKED" : "FREE";
+		skp->Text (50, y, st, (int)strlen (st));
+
+		if (p.docked) {
+			if (p.remoteIndex >= 0)
+				snprintf (buf, sizeof (buf), "%s / %d", p.remoteName, p.remoteIndex);
+			else
+				snprintf (buf, sizeof (buf), "%s / ?", p.remoteName);
+		} else {
+			snprintf (buf, sizeof (buf), "--");
+		}
+		skp->Text (120, y, buf, (int)strlen (buf));
+
+		if (p.hasIDS) snprintf (buf, sizeof (buf), "%.2f", p.freq);
+		else          snprintf (buf, sizeof (buf), "...");
+		skp->Text ((int)W - 40, y, buf, (int)strlen (buf));
 	}
-	return 0;
-}
 
-DomMFD::~DomMFD ()
-{
+	if (nPorts == 0) {
+		const char *sin = "SIN PUERTOS";
+		skp->Text (14, firstRowY, sin, (int)strlen (sin));
+	}
+
+	// Pie: pagina actual y total
+	int pages = (nPorts > 0) ? (nPorts + rowsPerPage - 1) / rowsPerPage : 1;
+	snprintf (buf, sizeof (buf), "PAG %d/%d", page + 1, pages);
+	skp->Text (10, (int)H - 14, buf, (int)strlen (buf));
+
+	return true;
 }
 
 // Etiquetas de los botones: maximo 3 caracteres
@@ -130,4 +204,13 @@ bool DomMFD::ConsumeButton (int bt, int event)
 	}
 	}
 	return false;
+}
+
+OAPI_MSGTYPE DomMFD::DomMsgProc (UINT msg, UINT mfd, WPARAM wparam, LPARAM lparam)
+{
+	switch (msg) {
+	case OAPI_MSG_MFD_OPENED:
+		return (OAPI_MSGTYPE)(new DomMFD (LOWORD (wparam), HIWORD (wparam), (VESSEL *)lparam));
+	}
+	return 0;
 }
