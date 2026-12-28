@@ -79,3 +79,55 @@ OAPI_MSGTYPE DomMFD::DomMsgProc (UINT msg, UINT mfd, WPARAM wparam, LPARAM lpara
 	}
 	return 0;
 }
+
+DomMFD::~DomMFD ()
+{
+}
+
+// Etiquetas de los botones: maximo 3 caracteres
+char *DomMFD::ButtonLabel (int bt)
+{
+	static char l0[] = "UP";
+	static char l1[] = "DN";
+	static char l2[] = "NXT";
+	static char l3[] = "PRV";
+	static char *label[4] = { l0, l1, l2, l3 };
+	return (bt >= 0 && bt < 4) ? label[bt] : NULL;
+}
+
+// Descripciones de los botones, mostradas por Orbiter
+int DomMFD::ButtonMenu (const MFDBUTTONMENU **menu) const
+{
+	static const MFDBUTTONMENU mnu[4] = {
+		{ "Fila anterior",    0, 0 },
+		{ "Fila siguiente",   0, 0 },
+		{ "Pagina siguiente", 0, 0 },
+		{ "Pagina anterior",  0, 0 }
+	};
+	if (menu) *menu = mnu;
+	return 4;
+}
+
+bool DomMFD::ConsumeButton (int bt, int event)
+{
+	if (!(event & PANEL_MOUSE_LBDOWN)) return false;
+
+	switch (bt) {
+	case 0: // UP: fila anterior
+		if (selected > 0) selected--;
+		return true;
+	case 1: // DN: fila siguiente
+		if (selected < nPorts - 1) selected++;
+		return true;
+	case 2: { // NXT: primera fila de la pagina siguiente
+		int next = (page + 1) * rowsPerPage;
+		if (next < nPorts) selected = next;
+		return true;
+	}
+	case 3: { // PRV: primera fila de la pagina anterior
+		if (page > 0) selected = (page - 1) * rowsPerPage;
+		return true;
+	}
+	}
+	return false;
+}
