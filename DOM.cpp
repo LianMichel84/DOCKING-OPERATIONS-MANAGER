@@ -1,5 +1,4 @@
 // DOCKING OPERATIONS MANAGER (DOM) - Etapa 2: MFD minimo de prueba
-// Estructura basada en MFDTemplate del SDK
 #define _CRT_SECURE_NO_WARNINGS
 #define STRICT
 #define ORBITER_MODULE
@@ -7,8 +6,6 @@
 #include "DOM.h"
 #include <cstdio>
 #include <cstring>
-// Version del modulo: Orbiter la usa para reconocer el plugin
-DLLCLBK char *ModuleDate () { return (char*)__DATE__; }
 
 static int g_MFDmode = -1;
 
@@ -34,7 +31,7 @@ DLLCLBK void InitModule (HINSTANCE hDLL)
 	spec.name = name;
 	spec.key = OAPI_KEY_D;
 	spec.context = NULL;
-	spec.msgproc = DomMsgProc;
+	spec.msgproc = DomMFD::DomMsgProc;
 	g_MFDmode = oapiRegisterMFDMode (spec);
 
 	char buf[128];
@@ -70,7 +67,6 @@ bool DomMFD::Update (oapi::Sketchpad *skp)
 	return true;
 }
 
-// MFD message parser
 OAPI_MSGTYPE DomMFD::DomMsgProc (UINT msg, UINT mfd, WPARAM wparam, LPARAM lparam)
 {
 	char buf[160];
