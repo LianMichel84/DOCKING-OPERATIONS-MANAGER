@@ -1,0 +1,38 @@
+# .github/workflows/build.yml
+name: Build DOM
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Clonar repositorio
+        uses: actions/checkout@v4
+
+      - name: Descargar SDK de Orbiter
+        shell: pwsh
+        env:
+          SDK_URL: ${{ secrets.SDK_URL }}
+        run: |
+          Invoke-WebRequest -Uri $env:SDK_URL -OutFile sdk.zip
+          Expand-Archive sdk.zip -DestinationPath sdk
+
+      - name: Configurar con CMake
+        shell: pwsh
+        run: |
+          cmake -S . -B build -A x64 `
+            -DORBITER_SDK="$env:GITHUB_WORKSPACE/sdk/Orbitersdk" `
+            -DORBITER_DIR="$env:GITHUB_WORKSPACE/orbiter"
+
+      - name: Compilar
+        shell: pwsh
+        run: cmake --build build --config Release
+
+      - name: Subir DLL
+        uses: actions/upload-artifact@v4
+        with:
+          name: DOM
+          path: orbiter/Modules/DOM.dll
