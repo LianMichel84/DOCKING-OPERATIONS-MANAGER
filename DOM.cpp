@@ -151,23 +151,20 @@ void DomMFD::ScanFree (int dir)
 	snprintf (infoMsg, sizeof (infoMsg), "NO HAY FRECUENCIA LIBRE");
 }
 
-// Entra en IDS CONTROL para el puerto seleccionado
+// Entra en IDS CONTROL para el puerto seleccionado (tenga o no IDS)
 void DomMFD::EnterIDS ()
 {
 	if (selected < 0 || selected >= nPorts) return;
 	DomPortInfo &p = ports[selected];
-	if (!p.hasIDS) {
-		snprintf (infoMsg, sizeof (infoMsg), "PORT %u: SIN IDS", p.index);
-		return;
-	}
 	editDock = p.index;
 	editWasOn = p.idsOn;
-	editCh = p.idsOn ? p.ch : 0; // IDS apagado: partida en 108.00 MHz
+	// IDS apagado o inexistente: partida en la frecuencia mas baja (108.00 MHz)
+	editCh = p.idsOn ? p.ch : (DWORD)CH_MIN;
 	infoMsg[0] = '\0';
 	screen = SCR_IDS;
 }
 
-// RTN: aplica el canal provisional, o no lo hace si esta duplicado
+// RTN: enciende el IDS con la frecuencia elegida, salvo que este duplicada
 void DomMFD::ApplyIDS ()
 {
 	DOCKHANDLE h = pV ? pV->GetDockHandle (editDock) : NULL;
@@ -176,20 +173,21 @@ void DomMFD::ApplyIDS ()
 		return;
 	}
 
-	if (DuplicateOf (editCh) >= 0) {
-		snprintf (infoMsg, sizeof (infoMsg), "WARNING: DUPLICATE IDS FREQUENCY");
-		return;
+	int dup = DuplicateOf (editCh);
+	if (dup >= 0) {
+		snprintf (infoMsg, sizeof (infoMsg), "WARNING: DUPLICATE IDS FREQUENCY - PORT %d", dup);
+		return; // permanece en IDS CONTROL
 	}
 
 	if (!editWasOn) pV->EnableIDS (h, true);
 
 	if (!pV->SetIDSChannel (h, editCh)) {
 		if (!editWasOn) pV->EnableIDS (h, false);
-		snprintf (infoMsg, sizeof (infoMsg), "PORT %u: IDS NO APLICADO", editDock);
-		return;
+		snprintf (infoMsg, sizeof (infoMsg), "PORT %u: IDS NO DISPONIBLE", editDock);
+		return; // permanece en IDS CONTROL
 	}
 
-	snprintf (infoMsg, sizeof (infoMsg), "PORT %u: IDS FREQUENCY UPDATED", editDock);
+	infoMsg[0] = '\0';
 	screen = SCR_LIST;
 }
 
@@ -308,23 +306,13 @@ void DomMFD::UpdateIDS (oapi::Sketchpad *skp)
 
 	skp->SetTextColor (COL_FREE);
 	snprintf (buf, sizeof (buf), "%.2f MHz", ChToFreq (editCh));
-	skp->Text (X_PORT, 52, buf, (int)strlen (buf));
-
-	skp->SetTextColor (COL_TEXT);
-	snprintf (buf, sizeof (buf), "CH %u", (unsigned)editCh);
-	skp->Text (X_PORT, 76, buf, (int)strlen (buf));
-
-	snprintf (buf, sizeof (buf), "IDS ORIGINAL: %s", editWasOn ? "ON" : "OFF");
-	skp->Text (X_PORT, 94, buf, (int)strlen (buf));
-
-	const char *ayuda = "RTN aplica, ESC descarta";
-	skp->Text (X_PORT, 112, ayuda, (int)strlen (ayuda));
+	skp->Text (X_PORT, 60, buf, (int)strlen (buf));
 
 	int dup = DuplicateOf (editCh);
 	if (dup >= 0) {
 		skp->SetTextColor (COL_ERROR);
-		snprintf (buf, sizeof (buf), "DUPLICADA CON PORT %d", dup);
-		skp->Text (X_PORT, 136, buf, (int)strlen (buf));
+		snprintf (buf, sizeof (buf), "WARNING: DUPLICATE IDS FREQUENCY - PORT %d", dup);
+		skp->Text (X_PORT, 100, buf, (int)strlen (buf));
 	}
 
 	if (infoMsg[0]) {
@@ -369,14 +357,14 @@ int DomMFD::ButtonMenu (const MFDBUTTONMENU **menu) const
 		{ "Control IDS",      0, 0 }
 	};
 	static const MFDBUTTONMENU mnuIDS[8] = {
-		{ "Canal -1 MHz",          0, 0 },
-		{ "Canal +1 MHz",          0, 0 },
-		{ "Paso -0.05 MHz",        0, 0 },
-		{ "Paso +0.05 MHz",        0, 0 },
-		{ "Buscar libre abajo",    0, 0 },
-		{ "Buscar libre arriba",   0, 0 },
-		{ "Aplicar y volver",      0, 0 },
-		{ "Descartar y volver",    0, 0 }
+		{ "Frecuencia -1 MHz",    0, 0 },
+		{ "Frecuencia +1 MHz",    0, 0 },
+		{ "Decimal -0.05 MHz",    0, 0 },
+		{ "Decimal +0.05 MHz",    0, 0 },
+		{ "Buscar libre abajo",   0, 0 },
+		{ "Buscar libre arriba",  0, 0 },
+		{ "Aplicar (RTN)",        0, 0 },
+		{ "Descartar (ESC)",      0, 0 }
 	};
 
 	if (screen == SCR_IDS) {
