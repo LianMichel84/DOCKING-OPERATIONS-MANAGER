@@ -1,0 +1,5 @@
+LIBRARY DOM
+EXPORTS
+    InitModule
+    ExitModule
+    ModuleDate
