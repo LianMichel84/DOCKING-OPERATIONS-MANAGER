@@ -165,6 +165,7 @@ void DomMFD::EnterIDS ()
 	editCh = p.idsOn ? p.ch : (DWORD)CH_MIN;
 	infoMsg[0] = '\0';
 	screen = SCR_IDS;
+	InvalidateButtons ();
 }
 
 // RTN: enciende el IDS con la frecuencia elegida, salvo que este duplicada
@@ -173,6 +174,7 @@ void DomMFD::ApplyIDS ()
 	DOCKHANDLE h = pV ? pV->GetDockHandle (editDock) : NULL;
 	if (!h) {
 		screen = SCR_LIST;
+		InvalidateButtons ();
 		return;
 	}
 
@@ -192,6 +194,7 @@ void DomMFD::ApplyIDS ()
 
 	infoMsg[0] = '\0';
 	screen = SCR_LIST;
+	InvalidateButtons ();
 }
 
 // EJT: desacopla el puerto seleccionado usando su indice de la API
@@ -220,6 +223,7 @@ bool DomMFD::Update (oapi::Sketchpad *skp)
 
 	if (screen == SCR_IDS && (!pV || !pV->GetDockHandle (editDock))) {
 		screen = SCR_LIST;
+		InvalidateButtons ();
 	}
 
 	if (screen == SCR_IDS) UpdateIDS (skp);
@@ -296,11 +300,11 @@ void DomMFD::UpdateList (oapi::Sketchpad *skp)
 			skp->Text (X_STATUS, y, "free", 4);
 		}
 
-		// Vehiculo y puerto remoto (indice de la API)
+		// Vehiculo y puerto remoto: indice de la API del remoto + 1
 		skp->SetTextColor (COL_TEXT);
 		if (p.docked) {
 			if (p.remoteIndex >= 0)
-				snprintf (buf, sizeof (buf), "%.8s/%2d", p.remoteName, p.remoteIndex);
+				snprintf (buf, sizeof (buf), "%.8s/%2d", p.remoteName, p.remoteIndex + 1);
 			else
 				snprintf (buf, sizeof (buf), "%.8s/ ?", p.remoteName);
 		} else {
@@ -375,10 +379,10 @@ char *DomMFD::ButtonLabel (int bt)
 	static char *listLabel[6] = { l0, l1, l2, l3, l4, l5 };
 
 	// IDS CONTROL
-	static char i0[] = "<";    // 0: frecuencia -1 MHz
-	static char i1[] = ">";    // 1: frecuencia +1 MHz
-	static char i2[] = "<<";   // 2: decimal -0.05 MHz
-	static char i3[] = ">>";   // 3: decimal +0.05 MHz
+	static char i0[] = "<";    // 0: sube 1 MHz
+	static char i1[] = ">";    // 1: baja 1 MHz
+	static char i2[] = "<<";   // 2: sube 0.05 MHz
+	static char i3[] = ">>";   // 3: baja 0.05 MHz
 	static char i4[] = "SC-";  // 4: buscar libre hacia abajo
 	static char i5[] = "SC+";  // 5: buscar libre hacia arriba
 	static char i6[] = "RTN";  // 6: aplicar
@@ -402,10 +406,10 @@ int DomMFD::ButtonMenu (const MFDBUTTONMENU **menu) const
 		{ "Desacoplar",       0, 0 }
 	};
 	static const MFDBUTTONMENU mnuIDS[8] = {
-		{ "Frecuencia -1 MHz",    0, 0 },
-		{ "Frecuencia +1 MHz",    0, 0 },
-		{ "Decimal -0.05 MHz",    0, 0 },
-		{ "Decimal +0.05 MHz",    0, 0 },
+		{ "Sube 1 MHz",           0, 0 },
+		{ "Baja 1 MHz",           0, 0 },
+		{ "Sube 0.05 MHz",        0, 0 },
+		{ "Baja 0.05 MHz",        0, 0 },
 		{ "Buscar libre abajo",   0, 0 },
 		{ "Buscar libre arriba",  0, 0 },
 		{ "Aplicar (RTN)",        0, 0 },
@@ -426,21 +430,21 @@ bool DomMFD::ConsumeButton (int bt, int event)
 
 	if (screen == SCR_IDS) {
 		switch (bt) {
-		case 0: { // <: -1 MHz
-			int c = (int)editCh - CH_PER_MHZ;
-			editCh = (DWORD)(c < CH_MIN ? CH_MIN : c);
-			return true;
-		}
-		case 1: { // >: +1 MHz
+		case 0: { // <: sube 1 MHz
 			int c = (int)editCh + CH_PER_MHZ;
 			editCh = (DWORD)(c > CH_MAX ? CH_MAX : c);
 			return true;
 		}
-		case 2: // <<: -0.05 MHz
-			if ((int)editCh > CH_MIN) editCh--;
+		case 1: { // >: baja 1 MHz
+			int c = (int)editCh - CH_PER_MHZ;
+			editCh = (DWORD)(c < CH_MIN ? CH_MIN : c);
 			return true;
-		case 3: // >>: +0.05 MHz
+		}
+		case 2: // <<: sube 0.05 MHz
 			if ((int)editCh < CH_MAX) editCh++;
+			return true;
+		case 3: // >>: baja 0.05 MHz
+			if ((int)editCh > CH_MIN) editCh--;
 			return true;
 		case 4: // SC-
 			ScanFree (-1);
@@ -454,6 +458,7 @@ bool DomMFD::ConsumeButton (int bt, int event)
 		case 7: // ESC: descarta los cambios provisionales
 			infoMsg[0] = '\0';
 			screen = SCR_LIST;
+			InvalidateButtons ();
 			return true;
 		}
 		return false;
