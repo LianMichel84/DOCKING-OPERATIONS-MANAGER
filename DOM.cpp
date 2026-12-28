@@ -9,7 +9,7 @@ static int g_MFDmode = -1;
 // Escribe en DOM_debug.txt, en la carpeta desde la que se ejecuta Orbiter
 static void DomLog (const char *texto)
 {
-	FILE *f = fopen ("DOM_debug.txt", "a");
+	FILE *f = fopen ("D:\\Programas\\Orbiter-2024\\DOM_debug.txt", "a");
 	if (f) {
 		fprintf (f, "%s\n", texto);
 		fclose (f);
