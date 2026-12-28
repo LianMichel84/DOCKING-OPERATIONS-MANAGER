@@ -14,7 +14,7 @@ jobs:
       - name: Configurar con CMake
         shell: pwsh
         run: |
-          cmake -S . -B build -A x64 `
+           cmake -S . -B build -A Win32 `
             -DORBITER_SDK="$env:GITHUB_WORKSPACE/sdk" `
             -DORBITER_DIR="$env:GITHUB_WORKSPACE/orbiter"
 
